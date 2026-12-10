@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>小说阅读</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+    background: #faf8f4;
+    color: #333;
+  }
+
+  /* ---------- 封面 ---------- */
+  #cover {
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 20px;
+  }
+  #bookTitle {
+    font-family: Georgia, "Songti SC", serif;
+    font-size: 46px;
+    letter-spacing: 4px;
+    color: #2f2b28;
+    margin-bottom: 18px;
+  }
+  #bookSub {
+    color: #999;
+    font-size: 15px;
+    letter-spacing: 2px;
+    margin-bottom: 50px;
+  }
+  #startBtn {
+    padding: 12px 48px;
+    font-size: 15px;
+    letter-spacing: 4px;
+    color: #a3764a;
+    background: #fff;
+    border: 1px solid #a3764a;
+    border-radius: 30px;
+    cursor: pointer;
+  }
+  #startBtn:hover { background: #a3764a; color: #fff; }
+
+  /* ---------- 阅读界面 ---------- */
+  #reader {
+    display: none;         /* 初始隐藏 */
+    height: 100vh;
+    flex-direction: row;
+  }
+
+  /* 左侧目录 */
+  #sidebar {
+    width: 180px;
+    flex: 0 0 180px;
+    background: #fff;
+    border-right: 1px solid #ece7de;
+    padding: 18px 10px 14px;
+    display: flex;
+    flex-direction: column;
+  }
+  #sidebar .label {
+    font-size: 12px;
+    letter-spacing: 4px;
+    color: #aaa;
+    padding-left: 6px;
+    margin-bottom: 10px;
+  }
+  #chapterList {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .chapter-item {
+    text-align: left;
+    font-size: 13px;
+    padding: 8px;
+    color: #555;
+    background: transparent;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-family: inherit;
+  }
+  .chapter-item:hover { background: #f3ece3; }
+  .chapter-item.active { background: #a3764a; color: #fff; }
+
+  .pager { display: flex; gap: 6px; margin-top: 10px; }
+  .pager button {
+    flex: 1;
+    padding: 6px 0;
+    font-size: 10px;
+    color: #999;
+    background: #fff;
+    border: 1px solid #ece7de;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .pager button:hover:not(:disabled) { color: #a3764a; border-color: #a3764a; }
+  .pager button:disabled { opacity: 0.35; cursor: not-allowed; }
+
+  #pageInput {
+    margin-top: 8px;
+    width: 100%;
+    padding: 7px 8px;
+    font-size: 12px;
+    border: 1px solid #ece7de;
+    border-radius: 6px;
+    outline: none;
+    font-family: inherit;
+  }
+  #pageInput:focus { border-color: #a3764a; }
+
+  /* 右侧正文 */
+  #content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 50px 40px 80px;
+  }
+  #contentInner {
+    max-width: 640px;
+    margin: 0 auto;
+  }
+  #chapterTitle {
+    font-family: Georgia, "Songti SC", serif;
+    font-size: 24px;
+    font-weight: 600;
+    padding-bottom: 14px;
+    border-bottom: 1px solid #ece7de;
+    margin-bottom: 28px;
+  }
+  #chapterBody p {
+    font-family: Georgia, "Songti SC", serif;
+    font-size: 17px;
+    line-height: 2;
+    text-indent: 2em;
+    text-align: justify;
+    margin-bottom: 0.8em;
+    color: #3a3532;
+  }
+
+  @media (max-width: 640px) {
+    #sidebar { width: 120px; flex: 0 0 120px; padding: 12px 6px; }
+    .chapter-item { font-size: 12px; padding: 6px; }
+    #content { padding: 24px 16px 60px; }
+    #chapterTitle { font-size: 20px; }
+    #chapterBody p { font-size: 16px; line-height: 1.9; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ========== 封面 ========== -->
+<div id="cover">
+  <h1 id="bookTitle">书名</h1>
+  <p id="bookSub">副标题</p>
+  <button id="startBtn">开始阅读</button>
+</div>
+
+<!-- ========== 阅读界面 ========== -->
+<div id="reader">
+  <aside id="sidebar">
+    <div class="label">目录</div>
+    <div id="chapterList"></div>
+    <div class="pager">
+      <button id="prevBtn">▲</button>
+      <button id="nextBtn">▼</button>
+    </div>
+    <input id="pageInput" type="number" min="1" placeholder="页码">
+  </aside>
+  <main id="content">
+    <div id="contentInner">
+      <h2 id="chapterTitle">章节标题</h2>
+      <div id="chapterBody"></div>
+    </div>
+  </main>
+</div>
+
+<script>
+/* ==========================================================
+   一、可调参数（改这里就行）
+   ========================================================== */
+var BOOK_TITLE     = "《豪豪故事》";    // 封面书名
+var BOOK_SUB       = "（节选 提名待定） / 豪豪的生活故事 /网页制作: Wonderful /作者:（）/（此为测试版）";  // 封面副标题
+var PER_PAGE       = 2;    // 左侧目录每页显示几章
+var TOTAL_CHAPTERS = 2;   // 章节总数
+
+/* ==========================================================
+   二、章节内容
+   ----------------------------------------------------------
+   正式写小说时，把下面 for 循环删掉，直接手写数组，例如：
+
+   var chapters = [
+     { title: "第一章 标题", content: "第一段。\n第二段。" },
+     { title: "第二章 标题", content: "……" }
+   ];
+
+   正文用 \n 分段即可。
+   ========================================================== */
+var chapters = [{ title: "第一章 故事线No.22 豪豪甜品店跑腿大作战！", content: "故事线No.22 豪豪甜品店跑腿大作战！\n“叮~”一声门铃声传来 “来啦来啦~”绣球球急忙去开门 可开门后却是个身材修长 脸白白净净的大美女“呐呢？我记得平时送面包的是豪哥吧 怎么是一个美少女？”\n清萱：“呃…嘶…我是…老板娘…豪豪不在…我来跑腿…呼 真累！”\n（绣球球递水）“那个…要不你先休息休息 我叫我家的那个笨蛋正好没事做 来帮你吧！”\n“诶？！真的嘛！麻烦你们了！这是清单！”\n清单\n诺…三根法棍\n小怡…一个蛋糕\n蜡烛…一个蛋糕\n老昆…五个吐司\n… …\n接下任务\n拒绝\n“那么…绣球球！我们开干吧！”\n“收到！”\n两人动身前往了第一单客人->一诺的住址\n（5分钟后）望着眼前的六七城豪华大别墅 两人傻眼了\n“这就是捡了个亿的人的房子吗…恐怖…”\n“不管啦相馨君！先送进去吧！”\n（两人将外卖放在了一诺管家林伯的手中就动身前往了下个地点->音乐社团！）\n刚到了音乐社 几道礼花炸开 “五个人齐声说欢迎”\n“嘶…有必要那么重大嘛…”绣球酱被吓了一大跳 “那是！必然！我们快饿晕了！”\n“唰！-”一下完成了三单！\n“相馨君~我们任务完成啦！回去找清萱吧~”\n“嗯！”\n结果刚到家门 发现豪哥和满脸红娇羞的清萱一起走了出来 豪哥轻抚清萱的头发…\n“喂！甜甜蜜蜜的那两位！我们干完活了！”\n“喔哦！原来是你们帮我家清萱啊！来！给你们100元！”\n" },
+{ title: "第二章 故事线No.23 豪豪甜品店与清萱的往事 (番外篇)(1)", content: "故事线No.23 豪豪甜品店与清萱的往事 (番外篇)(1)\n还记得曾经的那个上午…阳光明媚 豪哥当时还是一个刚学做甜点的学徒…\n“唉…又把吐司做坏了…”豪哥叹着气 却被另一个女孩每天都坐在附近看着他…这女孩主动走向他…“你…你好 你这步做错了…”\n“诶！谢谢你！豪哥赶忙道谢”\n“没…没事…”女孩羞红了脸慌忙离开…\n在之后每一天的上午 这个女孩总会在中午陪豪哥 陪着他一起做各种甜点…豪哥做着做着 她会突然夸豪哥做的好吃…“你叫什么啊…” “我叫清萱” 一次傍晚 豪哥刚忙完就看见了坐在台阶上的清萱 她打扮的没有那么精致 随随便便的打扮 打在她身上 她的脸就好像天使一样 多么的美…\n“豪豪…其实…有件事想跟你讲…”\n豪豪也意识到了什么：“其实我也有事想和你说…我数三、二、一、我们一起说吧！”\n“好…”\n“三、二、一、我爱你！”\n“我爱你！”\n两人几乎同时说出了“我爱你” 两人的脸都红透透的 像刚成熟的苹果一样\n“啊哈…清萱…你的脸…像苹果蛋糕一样红诶！”\n“豪…你的脸也挺红的嘛…”\n两人笑笑 在日照耀下 在见证下牵起了手 十指相扣 以往两人都没觉得对方的手如此的温暖…\n我燃尽了 番外(1)结束 大家喜欢我会更番外(2)" },];
+/* 在花括号title里面改就行了 加章节只要直接增加一个花括号title就可以了 
+
+                 。。。在这里
+
+*/
+
+/* ==========================================================
+   三、状态
+   ========================================================== */
+var currentChapter = 0;   // 当前读第几章（从 0 开始）
+var currentPage    = 0;   // 目录翻到第几页（从 0 开始）
+
+/* ==========================================================
+   四、工具
+   ========================================================== */
+function $(id) { return document.getElementById(id); }
+
+/* 把书名写进封面 */
+document.title = BOOK_TITLE;
+$("bookTitle").textContent = BOOK_TITLE;
+$("bookSub").textContent   = BOOK_SUB;
+
+/* ==========================================================
+   五、开始阅读（核心：直接切 display）
+   ========================================================== */
+function startReading() {
+  $("cover").style.display  = "none";
+  $("reader").style.display = "flex";
+  openChapter(0);
+}
+
+/* ==========================================================
+   六、打开某一章
+   ========================================================== */
+function openChapter(idx) {
+  if (idx < 0 || idx >= chapters.length) return;
+
+  currentChapter = idx;
+  currentPage    = Math.floor(idx / PER_PAGE);
+
+  renderList();        // 刷新目录
+  renderBody();        // 刷新正文
+
+  $("content").scrollTop = 0;
+}
+
+/* ==========================================================
+   七、渲染目录
+   ========================================================== */
+function renderList() {
+  var list = $("chapterList");
+  list.innerHTML = "";
+
+  var start = currentPage * PER_PAGE;
+  var end   = Math.min(start + PER_PAGE, chapters.length);
+
+  for (var i = start; i < end; i++) {
+    var btn = document.createElement("button");
+    btn.className = "chapter-item" + (i === currentChapter ? " active" : "");
+    btn.textContent = chapters[i].title;
+    btn.title = chapters[i].title;
+    btn.setAttribute("data-idx", i);
+    btn.onclick = function () {
+      openChapter(parseInt(this.getAttribute("data-idx"), 10));
+    };
+    list.appendChild(btn);
+  }
+
+  // 箭头状态
+  $("prevBtn").disabled = (currentPage <= 0);
+  $("nextBtn").disabled = (end >= chapters.length);
+
+  // 页码提示
+  var totalPages = Math.ceil(chapters.length / PER_PAGE);
+  $("pageInput").max = totalPages;
+  $("pageInput").placeholder = "页码 1-" + totalPages;
+}
+
+/* ==========================================================
+   八、渲染正文
+   ========================================================== */
+function renderBody() {
+  var ch = chapters[currentChapter];
+  $("chapterTitle").textContent = ch.title;
+
+  var body = $("chapterBody");
+  body.innerHTML = "";
+
+  var lines = ch.content.split("\n");
+  for (var k = 0; k < lines.length; k++) {
+    var text = lines[k].trim();
+    if (text === "") continue;
+    var p = document.createElement("p");
+    p.textContent = text;
+    body.appendChild(p);
+  }
+}
+
+/* ==========================================================
+   九、事件绑定（脚本在 body 末尾，元素已存在，可直接绑）
+   ========================================================== */
+
+// 1. 开始阅读
+$("startBtn").onclick = startReading;
+
+// 2. 目录上一页
+$("prevBtn").onclick = function () {
+  if (currentPage > 0) {
+    currentPage--;
+    renderList();
+  }
+};
+
+// 3. 目录下一页
+$("nextBtn").onclick = function () {
+  if ((currentPage + 1) * PER_PAGE < chapters.length) {
+    currentPage++;
+    renderList();
+  }
+};
+
+// 4. 页码输入回车跳转
+$("pageInput").onkeydown = function (e) {
+  if (e.key !== "Enter") return;
+  var v = parseInt(this.value, 10);
+  var totalPages = Math.ceil(chapters.length / PER_PAGE);
+  if (!isNaN(v) && v >= 1 && v <= totalPages) {
+    currentPage = v - 1;
+    renderList();
+  }
+  this.value = "";
+};
+
+// 5. 初始化目录
+renderList();
+</script>
+
+</body>
+</html>
